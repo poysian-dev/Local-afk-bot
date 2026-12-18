@@ -1,0 +1,58 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node (for packing the bot engine)
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Pack the bot engine (mineflayer + GUI)
+        run: |
+          cd nodejs-project
+          npm install --omit=dev --no-bin-links --no-audit --no-fund --progress=false
+          node prune.js
+          mkdir -p ../app/src/main/assets
+          rm -f ../app/src/main/assets/nodejs-project.zip
+          zip -qr ../app/src/main/assets/nodejs-project.zip .
+          ls -lh ../app/src/main/assets/nodejs-project.zip
+
+      - name: Download Node.js for Android (nodejs-mobile 18.20.4)
+        run: |
+          curl -fL --retry 3 -o nodejs-mobile.zip \
+            https://github.com/nodejs-mobile/nodejs-mobile/releases/download/v18.20.4/nodejs-mobile-v18.20.4-android.zip
+          rm -rf app/libnode
+          unzip -q nodejs-mobile.zip -d app/libnode
+          rm -rf app/libnode/bin/armeabi-v7a app/libnode/bin/x86_64
+          ls -R app/libnode/bin
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Build APK
+        run: gradle --no-daemon assembleRelease
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: AFK-Bot-apk
+          path: app/build/outputs/apk/release/*.apk
